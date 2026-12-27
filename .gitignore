@@ -1,5 +1,5 @@
 # Ignore files starting with index-stable-
-index-*
+
 
 # Other existing patterns (if any)
 example.html

@@ -1,0 +1,1280 @@
+<!-- Succotash Game Version 0.3.0 - Phase 2 drag-and-drop & previews release -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Succotash - The Game</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kablammo&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            background-color: #f4f4f4;
+            color: #333;
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h1 {
+            font-family: 'Kablammo', cursive;
+            color: #4a3b2a;
+            margin: 0 0 8px 0;
+        }
+        .quick-rules {
+            max-width: 540px;
+            font-size: 0.92em;
+            color: #555;
+            background-color: #fff;
+            border-left: 4px solid #8b7e6a;
+            padding: 8px 14px;
+            border-radius: 5px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            margin-bottom: 12px;
+            text-align: left;
+        }
+        .quick-rules.hidden-after-start {
+            display: none;
+        }
+        .mode-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .mode-badge {
+            font-size: 0.82em;
+            font-weight: bold;
+            color: #4a3b2a;
+            background-color: #e8e1d5;
+            border: 1px solid #b5a790;
+            padding: 4px 10px;
+            border-radius: 999px;
+        }
+        .tomato-tracker {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            font-size: 0.82em;
+        }
+        .tracker-pill {
+            padding: 4px 10px;
+            border-radius: 999px;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            font-weight: 600;
+        }
+        .tracker-pill.earned {
+            border-color: #c0392b;
+            background-color: #fff3f0;
+            color: #96281b;
+        }
+        #board-container {
+            position: relative;
+            width: fit-content;
+            margin: 10px auto;
+            touch-action: none;
+        }
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(5, 60px);
+            gap: 5px;
+            background-color: #c8bda9;
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            position: relative;
+        }
+        .cell {
+            width: 60px;
+            height: 60px;
+            background-color: #fffef0;
+            border: 2px solid #8b7e6a;
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            position: relative;
+            transition: background-color 0.18s ease, opacity 0.18s ease, border-color 0.18s ease;
+        }
+        .cell.home-corn {
+            box-shadow: inset 0 -4px 0 rgba(255, 140, 0, 0.45);
+        }
+        .cell.home-bean {
+            box-shadow: inset 0 4px 0 rgba(45, 90, 39, 0.45);
+        }
+        .cell:hover {
+            background-color: #e0d8c8;
+        }
+        .cell.corner-tile {
+            border: 3px solid #a67c52;
+            box-shadow: 0 0 5px rgba(166, 124, 82, 0.3);
+        }
+        .cell.move-target {
+            border-color: #2e7d32;
+            background-color: #e8f5e9;
+            box-shadow: inset 0 0 0 2px rgba(46, 125, 50, 0.35);
+        }
+        .cell.battle-target {
+            border-color: #c0392b;
+            background-color: #fdecea;
+            box-shadow: inset 0 0 0 2px rgba(192, 57, 43, 0.45);
+        }
+        .cell.drag-over {
+            transform: scale(1.04);
+            z-index: 4;
+        }
+        .cell.placement-dimmed {
+            opacity: 0.38;
+            cursor: not-allowed;
+        }
+        .cell.placement-valid {
+            border-color: #2e7d32;
+            background-color: #edf7ed;
+            box-shadow: 0 0 8px rgba(46, 125, 50, 0.45);
+        }
+        .cell.placement-blocked {
+            opacity: 0.55;
+            border-color: #c0392b;
+            cursor: not-allowed;
+        }
+        .cell.shake {
+            animation: cellShake 0.28s ease;
+        }
+        @keyframes cellShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+        .corn, .bean, .tomato {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            position: absolute;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            font-weight: bold;
+            box-shadow: inset 0 0 5px rgba(0,0,0,0.2), 0 2px 4px rgba(0,0,0,0.3);
+            transition: transform 0.15s ease;
+            z-index: 2;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            user-select: none;
+        }
+        .piece-draggable {
+            cursor: grab;
+        }
+        .piece-draggable:active {
+            cursor: grabbing;
+        }
+        .piece-dragging-source {
+            opacity: 0.25;
+        }
+        .corn {
+            background: radial-gradient(circle at 30% 30%, #ffd700, #ff8c00 80%);
+            color: #000;
+            border: 2px solid #ff8c00;
+        }
+        .bean {
+            background: radial-gradient(circle at 30% 30%, #4a4a4a, #1a1a1a 80%);
+            color: #fff;
+            border: 2px solid #1a1a1a;
+            box-shadow: 0 0 5px rgba(255, 255, 255, 0.3);
+        }
+        .tomato {
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .tomato.corn-side {
+            background: radial-gradient(circle at 30% 30%, #ff8c00, #cc5500 80%);
+            color: #fff;
+            border: 2px solid #cc5500;
+        }
+        .tomato.bean-side {
+            background: radial-gradient(circle at 30% 30%, #2d5a27, #1a3d17 80%);
+            color: #fff;
+            border: 2px solid #1a3d17;
+        }
+        .piece-1 { z-index: 1; }
+        .piece-2 { z-index: 2; }
+        .cell:has(.piece-2) .piece-1 {
+            left: 5px;
+            top: 5px;
+            transform: none;
+        }
+        .cell:has(.piece-2) .piece-2 {
+            right: 5px;
+            bottom: 5px;
+            transform: none;
+        }
+        .selected {
+            border: 3px solid #d9534f !important;
+            box-shadow: 0 0 10px #d9534f;
+        }
+        #drag-ghost {
+            position: fixed;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 2000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            font-size: 13px;
+            font-weight: bold;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
+        }
+        #status, #action-hint, #dice-result {
+            margin-top: 8px;
+            padding: 8px 14px;
+            border-radius: 5px;
+            background-color: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            min-width: 280px;
+            max-width: 480px;
+            text-align: center;
+        }
+        #status {
+            color: #2c3e50;
+            font-size: 1.08em;
+            font-weight: bold;
+        }
+        #action-hint {
+            color: #555;
+            font-size: 0.9em;
+            margin-top: 5px;
+        }
+        .status-win-highlight {
+            background-color: yellow !important;
+            font-weight: bold;
+            color: #333 !important;
+        }
+        #dice-result {
+            color: #c0392b;
+            min-height: 20px;
+            position: relative;
+            overflow: hidden;
+            font-weight: bold;
+            transition: background-color 0.3s ease;
+        }
+        button#reset-button {
+            margin-top: 14px;
+            padding: 10px 20px;
+            font-size: 1em;
+            color: white;
+            background-color: #5cb85c;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        button#reset-button:hover {
+            background-color: #4cae4c;
+        }
+        #winning-path-canvas {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            pointer-events: none;
+            z-index: 1;
+        }
+        #choose-player {
+            margin: 10px 0;
+            padding: 10px 14px;
+            border-radius: 5px;
+            background-color: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+            z-index: 10;
+        }
+        #choose-player button {
+            padding: 8px 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        #choose-player button:hover {
+            background-color: #2980b9;
+        }
+
+        .star {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background-color: gold;
+            border-radius: 50%;
+            opacity: 0;
+            animation: sparkle 4s ease-out forwards;
+            box-shadow: 0 0 3px 1px yellow;
+            animation-delay: 0.5s;
+        }
+        @keyframes sparkle {
+            0% { opacity: 0; transform: translateY(15px) scale(0.3); }
+            20% { opacity: 1; transform: translateY(0px) scale(1); }
+            80% { opacity: 1; transform: translateY(-15px) scale(0.8); }
+            100% { opacity: 0; transform: translateY(-20px) scale(0.3); }
+        }
+
+        .nav-bar {
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+            margin-bottom: 8px;
+        }
+        .nav-button {
+            padding: 8px 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.3s ease;
+        }
+        .nav-button:hover {
+            background-color: #2980b9;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            overflow-y: auto;
+        }
+        .modal-content {
+            background-color: #fff;
+            margin: 50px auto;
+            padding: 20px;
+            border-radius: 8px;
+            max-width: 600px;
+            position: relative;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .modal-title {
+            font-size: 1.5em;
+            color: #4a3b2a;
+            margin: 0;
+        }
+        .close-button {
+            background: none;
+            border: none;
+            font-size: 1.5em;
+            cursor: pointer;
+            color: #666;
+            padding: 0;
+            line-height: 1;
+        }
+        .modal-body {
+            max-height: 70vh;
+            overflow-y: auto;
+            padding-right: 10px;
+            text-align: left;
+        }
+        .modal-body h2 { color: #4a3b2a; margin-top: 20px; }
+        .modal-body p { margin-bottom: 15px; line-height: 1.5; }
+        .modal-body ul { margin-bottom: 20px; padding-left: 20px; }
+        .modal-body li { margin-bottom: 8px; }
+        .about-link { color: #3498db; text-decoration: none; font-weight: bold; }
+        .about-link:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="nav-bar">
+        <button class="nav-button" onclick="openModal('about')">About</button>
+        <button class="nav-button" onclick="openModal('rules')">Rules</button>
+    </div>
+    <h1>Succotash</h1>
+    <div id="quick-rules" class="quick-rules">
+        <strong>Quick start:</strong> Connect your home row to the opposite side (orthogonal or diagonal).
+        Share tiles to co-squat; 2-vs-1 triggers a dice battle. Occupy both opponent corners to earn a Tomato.
+    </div>
+    <div class="mode-bar">
+        <span class="mode-badge">2-Player Pass &amp; Play (No AI)</span>
+        <div class="tomato-tracker">
+            <span id="corn-tomato-pill" class="tracker-pill">Corn Tomato: 0/2 corners</span>
+            <span id="bean-tomato-pill" class="tracker-pill">Bean Tomato: 0/2 corners</span>
+        </div>
+    </div>
+    <div id="choose-player">
+        <button onclick="startGame('corn')">Corn Goes First</button>
+        <button onclick="startGame('bean')">Bean Goes First</button>
+    </div>
+    <div id="board-container">
+        <div id="game-board"></div>
+        <canvas id="winning-path-canvas"></canvas>
+    </div>
+    <div id="status"></div>
+    <div id="action-hint"></div>
+    <div id="dice-result"></div>
+    <button id="reset-button">New Game</button>
+    <div id="drag-ghost"></div>
+
+    <script>
+        const boardSize = 5;
+        const cellVisualSize = 60;
+        const gapSize = 5;
+
+        let board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
+        let pieces = { corn: [], bean: [] };
+        let currentPlayer = 'corn';
+        let selectedPiece = null;
+        let awaitingPlacement = null;
+        let gameActive = true;
+        let isRolling = false;
+        let playerSelected = false;
+        let hasTomato = { corn: false, bean: false };
+        let winMessageTimeout = null;
+        let dragState = null;
+
+        let winCanvas, winCtx;
+
+        function cap(str) {
+            return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+
+        function setTurnPrompt(message, hint) {
+            document.getElementById('status').textContent = message;
+            document.getElementById('action-hint').textContent = hint;
+        }
+
+        function getCornerProgress(player) {
+            const opponentHomeRow = player === 'corn' ? boardSize - 1 : 0;
+            let count = 0;
+            [0, boardSize - 1].forEach(col => {
+                const cell = board[opponentHomeRow][col];
+                if (cell && cell.some(p => p.type === player)) count++;
+            });
+            return count;
+        }
+
+        function updateTomatoTracker() {
+            const cornPill = document.getElementById('corn-tomato-pill');
+            const beanPill = document.getElementById('bean-tomato-pill');
+            const cornCorners = getCornerProgress('corn');
+            const beanCorners = getCornerProgress('bean');
+
+            cornPill.textContent = hasTomato.corn ? 'Corn Tomato: Spawned' : `Corn Tomato: ${cornCorners}/2 corners`;
+            beanPill.textContent = hasTomato.bean ? 'Bean Tomato: Spawned' : `Bean Tomato: ${beanCorners}/2 corners`;
+            cornPill.classList.toggle('earned', hasTomato.corn);
+            beanPill.classList.toggle('earned', hasTomato.bean);
+        }
+
+        function getBattlePreview(movingPlayer, fromRow, fromCol, toRow, toCol, pieceRef) {
+            const opponentPlayer = movingPlayer === 'corn' ? 'bean' : 'corn';
+            const destStack = board[toRow][toCol] || [];
+            const simulatedDest = destStack.filter(p => !(fromRow === toRow && fromCol === toCol && p.id === pieceRef.id));
+            simulatedDest.push(pieceRef);
+
+            const mine = simulatedDest.filter(p => p.type === movingPlayer || (p.type === 'tomato' && p.side === movingPlayer)).length;
+            const theirs = simulatedDest.filter(p => p.type === opponentPlayer || (p.type === 'tomato' && p.side === opponentPlayer)).length;
+            const isTwoOnOne = (mine === 2 && theirs === 1) || (mine === 1 && theirs === 2);
+            const hasBoth = mine > 0 && theirs > 0;
+            const triggersBattle = (isTwoOnOne || simulatedDest.length > 2) && hasBoth;
+
+            if (!triggersBattle) return null;
+            const fav = mine > theirs ? cap(movingPlayer) : cap(opponentPlayer);
+            return `Battle: ${fav} favored (3–6), underdog wins on 1–2`;
+        }
+
+        function initGame() {
+            if (winMessageTimeout) {
+                clearTimeout(winMessageTimeout);
+                winMessageTimeout = null;
+            }
+            board = Array(boardSize).fill().map(() => Array(boardSize).fill(null));
+            pieces = { corn: [], bean: [] };
+            selectedPiece = null;
+            awaitingPlacement = null;
+            dragState = null;
+            gameActive = true;
+            isRolling = false;
+            hasTomato = { corn: false, bean: false };
+
+            winCanvas = document.getElementById('winning-path-canvas');
+            winCtx = winCanvas.getContext('2d');
+            winCanvas.width = (boardSize * cellVisualSize) + ((boardSize - 1) * gapSize);
+            winCanvas.height = (boardSize * cellVisualSize) + ((boardSize - 1) * gapSize);
+            winCtx.clearRect(0, 0, winCanvas.width, winCanvas.height);
+
+            for (let i = 0; i < boardSize; i++) {
+                const cornPiece = { type: 'corn', id: `c${i}`, row: 0, col: i };
+                pieces.corn.push(cornPiece);
+                board[0][i] = [cornPiece];
+
+                const beanPiece = { type: 'bean', id: `b${i}`, row: boardSize - 1, col: i };
+                pieces.bean.push(beanPiece);
+                board[boardSize - 1][i] = [beanPiece];
+            }
+
+            const statusEl = document.getElementById('status');
+            statusEl.classList.remove('status-win-highlight');
+            const diceResultEl = document.getElementById('dice-result');
+            diceResultEl.innerHTML = '';
+            diceResultEl.style.backgroundColor = '#fff';
+            document.getElementById('quick-rules').classList.remove('hidden-after-start');
+
+            updateTomatoTracker();
+            renderBoard();
+        }
+
+        function startGame(firstPlayer) {
+            currentPlayer = firstPlayer;
+            playerSelected = true;
+            document.getElementById('choose-player').style.display = 'none';
+            document.getElementById('quick-rules').classList.add('hidden-after-start');
+            setTurnPrompt(
+                `${cap(currentPlayer)}'s Turn`,
+                `Drag or click a ${cap(currentPlayer)} piece to move 1 tile N/S/E/W.`
+            );
+            renderBoard();
+        }
+
+        function renderBoard() {
+            const gameBoard = document.getElementById('game-board');
+            gameBoard.innerHTML = '';
+
+            const placementHomeRow = awaitingPlacement
+                ? (awaitingPlacement.defeatedPlayerType === 'corn' ? 0 : boardSize - 1)
+                : null;
+
+            const activeSource = dragState
+                ? { row: dragState.fromRow, col: dragState.fromCol, piece: dragState.pieceRef }
+                : selectedPiece
+                    ? { row: selectedPiece.originalRow, col: selectedPiece.originalCol, piece: selectedPiece.pieceRef }
+                    : null;
+
+            for (let row = 0; row < boardSize; row++) {
+                for (let col = 0; col < boardSize; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    if (row === 0) cell.classList.add('home-bean');
+                    if (row === boardSize - 1) cell.classList.add('home-corn');
+
+                    if ((row === 0 && col === 0) ||
+                        (row === 0 && col === boardSize - 1) ||
+                        (row === boardSize - 1 && col === 0) ||
+                        (row === boardSize - 1 && col === boardSize - 1)) {
+                        cell.classList.add('corner-tile');
+                    }
+
+                    if (awaitingPlacement !== null) {
+                        if (row !== placementHomeRow) {
+                            cell.classList.add('placement-dimmed');
+                        } else {
+                            const isCoSquatted = board[row][col] && board[row][col].length >= 2;
+                            cell.classList.add(isCoSquatted ? 'placement-blocked' : 'placement-valid');
+                        }
+                    } else if (activeSource && gameActive && playerSelected && !isRolling) {
+                        if (isValidMove(activeSource.row, activeSource.col, row, col)) {
+                            const preview = getBattlePreview(
+                                currentPlayer,
+                                activeSource.row,
+                                activeSource.col,
+                                row,
+                                col,
+                                activeSource.piece
+                            );
+                            cell.classList.add(preview ? 'battle-target' : 'move-target');
+                            if (preview) cell.title = preview;
+                        }
+                    }
+
+                    if (dragState && dragState.hoverRow === row && dragState.hoverCol === col) {
+                        cell.classList.add('drag-over');
+                    }
+
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+
+                    if (board[row][col]) {
+                        board[row][col].forEach((pieceRef, index) => {
+                            const pieceDiv = document.createElement('div');
+                            const belongsToCurrent =
+                                pieceRef.type === currentPlayer ||
+                                (pieceRef.type === 'tomato' && pieceRef.side === currentPlayer);
+
+                            if (pieceRef.type === 'tomato') {
+                                pieceDiv.className = `tomato ${pieceRef.side}-side`;
+                                pieceDiv.textContent = pieceRef.side === 'corn' ? 'C' : 'B';
+                            } else {
+                                pieceDiv.className = pieceRef.type;
+                            }
+                            pieceDiv.classList.add(`piece-${index + 1}`);
+
+                            if (gameActive && playerSelected && !isRolling && !awaitingPlacement && belongsToCurrent) {
+                                pieceDiv.classList.add('piece-draggable');
+                                pieceDiv.addEventListener('pointerdown', (e) => beginPieceDrag(e, pieceRef, row, col, pieceDiv));
+                            }
+
+                            if (dragState && dragState.pieceRef.id === pieceRef.id) {
+                                pieceDiv.classList.add('piece-dragging-source');
+                            }
+
+                            cell.appendChild(pieceDiv);
+                        });
+                    }
+
+                    if (selectedPiece && selectedPiece.originalRow === row && selectedPiece.originalCol === col) {
+                        cell.classList.add('selected');
+                    }
+                    cell.addEventListener('click', handleCellClick);
+                    gameBoard.appendChild(cell);
+                }
+            }
+        }
+
+        function beginPieceDrag(event, pieceRef, row, col, sourceEl) {
+            if (event.button !== 0 && event.pointerType === 'mouse') return;
+            event.stopPropagation();
+
+            const ghost = document.getElementById('drag-ghost');
+            ghost.className = '';
+            if (pieceRef.type === 'tomato') {
+                ghost.classList.add('tomato', `${pieceRef.side}-side`);
+                ghost.textContent = pieceRef.side === 'corn' ? 'C' : 'B';
+            } else {
+                ghost.classList.add(pieceRef.type);
+                ghost.textContent = '';
+            }
+            ghost.style.display = 'flex';
+            ghost.style.left = `${event.clientX}px`;
+            ghost.style.top = `${event.clientY}px`;
+
+            dragState = {
+                pieceRef,
+                fromRow: row,
+                fromCol: col,
+                startX: event.clientX,
+                startY: event.clientY,
+                hoverRow: null,
+                hoverCol: null,
+                moved: false,
+                sourceEl
+            };
+
+            sourceEl.classList.add('piece-dragging-source');
+            highlightDragTargets(row, col, pieceRef, null, null);
+        }
+
+        function findCellAtPoint(x, y) {
+            const ghost = document.getElementById('drag-ghost');
+            const prevDisplay = ghost.style.display;
+            ghost.style.display = 'none';
+            const el = document.elementFromPoint(x, y);
+            ghost.style.display = prevDisplay;
+            return el ? el.closest('.cell') : null;
+        }
+
+        function highlightDragTargets(fromRow, fromCol, pieceRef, hoverRow, hoverCol) {
+            const cells = document.querySelectorAll('#game-board .cell');
+            cells.forEach(cell => {
+                const r = parseInt(cell.dataset.row, 10);
+                const c = parseInt(cell.dataset.col, 10);
+                cell.classList.remove('move-target', 'battle-target', 'drag-over');
+
+                if (isValidMove(fromRow, fromCol, r, c)) {
+                    const preview = getBattlePreview(currentPlayer, fromRow, fromCol, r, c, pieceRef);
+                    cell.classList.add(preview ? 'battle-target' : 'move-target');
+                }
+                if (r === hoverRow && c === hoverCol) {
+                    cell.classList.add('drag-over');
+                }
+            });
+        }
+
+        window.addEventListener('pointermove', (event) => {
+            if (!dragState) return;
+            const ghost = document.getElementById('drag-ghost');
+            ghost.style.left = `${event.clientX}px`;
+            ghost.style.top = `${event.clientY}px`;
+
+            const dist = Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY);
+            if (dist > 6) dragState.moved = true;
+
+            const cell = findCellAtPoint(event.clientX, event.clientY);
+            const hoverRow = cell ? parseInt(cell.dataset.row, 10) : null;
+            const hoverCol = cell ? parseInt(cell.dataset.col, 10) : null;
+
+            if (hoverRow !== dragState.hoverRow || hoverCol !== dragState.hoverCol) {
+                dragState.hoverRow = hoverRow;
+                dragState.hoverCol = hoverCol;
+                highlightDragTargets(dragState.fromRow, dragState.fromCol, dragState.pieceRef, hoverRow, hoverCol);
+
+                if (hoverRow !== null && isValidMove(dragState.fromRow, dragState.fromCol, hoverRow, hoverCol)) {
+                    const preview = getBattlePreview(
+                        currentPlayer,
+                        dragState.fromRow,
+                        dragState.fromCol,
+                        hoverRow,
+                        hoverCol,
+                        dragState.pieceRef
+                    );
+                    document.getElementById('action-hint').textContent = preview
+                        ? `Drop to attack! ${preview}.`
+                        : `Drop to move to (${hoverRow + 1}, ${hoverCol + 1}).`;
+                }
+            }
+        });
+
+        window.addEventListener('pointerup', (event) => {
+            if (!dragState) return;
+            const ghost = document.getElementById('drag-ghost');
+            ghost.style.display = 'none';
+
+            const finished = dragState;
+            dragState = null;
+
+            const targetCell = findCellAtPoint(event.clientX, event.clientY);
+            if (finished.moved && targetCell) {
+                const toRow = parseInt(targetCell.dataset.row, 10);
+                const toCol = parseInt(targetCell.dataset.col, 10);
+                if (isValidMove(finished.fromRow, finished.fromCol, toRow, toCol)) {
+                    selectedPiece = null;
+                    renderBoard();
+                    movePiece(finished.pieceRef, finished.fromRow, finished.fromCol, toRow, toCol);
+                    return;
+                }
+                flashCellError(targetCell, "Invalid drop — moves must be 1 tile N/S/E/W.");
+            }
+            renderBoard();
+        });
+
+        function flashCellError(cell, hintText) {
+            if (cell) {
+                cell.classList.remove('shake');
+                void cell.offsetWidth;
+                cell.classList.add('shake');
+            }
+            document.getElementById('action-hint').textContent = hintText;
+        }
+
+        function handleCellClick(event) {
+            if (!gameActive || !playerSelected || isRolling) return;
+
+            const targetCell = event.target.closest('.cell');
+            if (!targetCell) return;
+
+            const row = parseInt(targetCell.dataset.row, 10);
+            const col = parseInt(targetCell.dataset.col, 10);
+
+            if (awaitingPlacement) {
+                const homeRow = awaitingPlacement.defeatedPlayerType === 'corn' ? 0 : boardSize - 1;
+                if (row === homeRow) {
+                    const targetStack = board[row][col];
+                    const isCoSquatted = targetStack && targetStack.length >= 2;
+
+                    if (isCoSquatted) {
+                        flashCellError(
+                            targetCell,
+                            "That tile already has 2 pieces (co-squatted). Pick a highlighted green tile on your home row."
+                        );
+                        return;
+                    }
+
+                    if (!board[row][col]) board[row][col] = [];
+                    board[row][col].push(awaitingPlacement.pieceRefToPlace);
+                    awaitingPlacement.pieceRefToPlace.row = row;
+                    awaitingPlacement.pieceRefToPlace.col = col;
+
+                    const battleWinner = awaitingPlacement.defeatedPlayerType === 'corn' ? 'bean' : 'corn';
+                    currentPlayer = battleWinner;
+                    awaitingPlacement = null;
+
+                    setTurnPrompt(
+                        `${cap(currentPlayer)}'s Turn (Won Battle)`,
+                        `Drag or click a ${cap(currentPlayer)} piece to move 1 tile N/S/E/W.`
+                    );
+                    updateTomatoTracker();
+                    renderBoard();
+                } else {
+                    flashCellError(
+                        targetCell,
+                        `${cap(awaitingPlacement.defeatedPlayerType)} must place on Row ${homeRow + 1} (highlighted in green).`
+                    );
+                }
+                return;
+            }
+
+            if (selectedPiece) {
+                if (isValidMove(selectedPiece.originalRow, selectedPiece.originalCol, row, col)) {
+                    const pieceToMove = selectedPiece.pieceRef;
+                    const sRow = selectedPiece.originalRow;
+                    const sCol = selectedPiece.originalCol;
+
+                    selectedPiece = null;
+                    renderBoard();
+
+                    movePiece(pieceToMove, sRow, sCol, row, col);
+                } else {
+                    selectedPiece = null;
+                    renderBoard();
+                    flashCellError(targetCell, "Selection cleared — moves must be 1 tile up, down, left, or right.");
+                }
+            } else {
+                const cellPieces = board[row][col];
+                const pieceToSelect = cellPieces && cellPieces.find(
+                    p => p.type === currentPlayer || (p.type === 'tomato' && p.side === currentPlayer)
+                );
+                if (pieceToSelect) {
+                    selectedPiece = { pieceRef: pieceToSelect, originalRow: row, originalCol: col };
+                    document.getElementById('action-hint').textContent =
+                        `Selected ${cap(currentPlayer)} at (${row + 1}, ${col + 1}). Click or drag to a highlighted neighbor.`;
+                    renderBoard();
+                } else if (cellPieces && cellPieces.length > 0) {
+                    flashCellError(targetCell, `That's not your piece — it is ${cap(currentPlayer)}'s turn.`);
+                } else {
+                    flashCellError(targetCell, `Empty tile — drag or click one of your ${cap(currentPlayer)} pieces.`);
+                }
+            }
+        }
+
+        function isValidMove(fromRow, fromCol, toRow, toCol) {
+            const rowDiff = Math.abs(fromRow - toRow);
+            const colDiff = Math.abs(fromCol - toCol);
+            return (rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1);
+        }
+
+        function simulateDiceRoll(callback) {
+            isRolling = true;
+            const diceResultEl = document.getElementById('dice-result');
+            diceResultEl.innerHTML = '';
+            const diceFrames = ["[ ● ]", "[ ● ● ]", "[ ● ● ● ]", "[ ● ● ● ● ]", "[ ● ● ● ● ● ]", "[ ● ● ● ● ● ● ]"];
+            let frame = 0;
+            diceResultEl.textContent = "Rolling dice...";
+            setTurnPrompt("Battle in Progress", "Waiting for dice roll — board clicks are locked.");
+
+            const interval = setInterval(() => {
+                diceResultEl.textContent = diceFrames[Math.floor(Math.random() * 6)];
+                frame++;
+                if (frame > 10) {
+                    clearInterval(interval);
+                    isRolling = false;
+                    callback();
+                }
+            }, 100);
+        }
+
+        function checkCornerOccupation(player) {
+            const opponentHomeRow = player === 'corn' ? boardSize - 1 : 0;
+            const leftCorner = board[opponentHomeRow][0];
+            const rightCorner = board[opponentHomeRow][boardSize - 1];
+
+            return leftCorner && rightCorner &&
+                leftCorner.some(p => p.type === player) &&
+                rightCorner.some(p => p.type === player);
+        }
+
+        function spawnTomato(player) {
+            if (hasTomato[player]) return;
+
+            const centerRow = Math.floor(boardSize / 2);
+            const centerCol = Math.floor(boardSize / 2);
+
+            const tomatoRef = {
+                type: 'tomato',
+                id: `t${player}`,
+                row: centerRow,
+                col: centerCol,
+                side: player
+            };
+
+            pieces[player].push(tomatoRef);
+
+            const centerPieces = board[centerRow][centerCol] || [];
+            const playerPiecesInCenter = centerPieces.filter(
+                p => p.type === player || (p.type === 'tomato' && p.side === player)
+            ).length;
+            const opponent = player === 'corn' ? 'bean' : 'corn';
+            const opponentPiecesInCenter = centerPieces.filter(
+                p => p.type === opponent || (p.type === 'tomato' && p.side === opponent)
+            ).length;
+
+            if (!board[centerRow][centerCol]) board[centerRow][centerCol] = [];
+            board[centerRow][centerCol].push(tomatoRef);
+
+            hasTomato[player] = true;
+            updateTomatoTracker();
+
+            document.getElementById('dice-result').textContent = `${cap(player)} earned a Tomato in the center!`;
+
+            const totalPiecesInCenter = board[centerRow][centerCol].length;
+            if (opponentPiecesInCenter > 0 && totalPiecesInCenter > 2) {
+                simulateDiceRoll(() => {
+                    const diceRoll = Math.floor(Math.random() * 6) + 1;
+                    const isMovingPlayerFavorite = playerPiecesInCenter > opponentPiecesInCenter;
+                    let battleWinner, battleLoser, pieceToRemoveFromBoard;
+
+                    if ((isMovingPlayerFavorite && diceRoll >= 3) || (!isMovingPlayerFavorite && diceRoll <= 2)) {
+                        battleWinner = player;
+                        battleLoser = opponent;
+                        pieceToRemoveFromBoard = board[centerRow][centerCol].find(
+                            p => p.type === battleLoser || (p.type === 'tomato' && p.side === battleLoser)
+                        );
+                    } else {
+                        battleWinner = opponent;
+                        battleLoser = player;
+                        pieceToRemoveFromBoard = tomatoRef;
+                    }
+
+                    board[centerRow][centerCol] = board[centerRow][centerCol].filter(p => p.id !== pieceToRemoveFromBoard.id);
+                    if (board[centerRow][centerCol].length === 0) board[centerRow][centerCol] = null;
+
+                    document.getElementById('dice-result').textContent = `Dice: ${diceRoll}. ${cap(battleWinner)} wins the center battle!`;
+                    awaitingPlacement = { pieceRefToPlace: pieceToRemoveFromBoard, defeatedPlayerType: battleLoser };
+                    currentPlayer = battleWinner;
+                    const homeRowNum = battleLoser === 'corn' ? 1 : boardSize;
+                    setTurnPrompt(
+                        `${cap(battleLoser)} Must Re-Place Piece`,
+                        `Click a highlighted green tile on Row ${homeRowNum} to return your defeated piece.`
+                    );
+                    renderBoard();
+                });
+            }
+            renderBoard();
+        }
+
+        function triggerWinUI(winner, winningPath) {
+            gameActive = false;
+            drawWinningPath(winningPath);
+
+            const loser = winner === 'corn' ? 'Bean' : 'Corn';
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = `${cap(winner)} wins the game!`;
+            statusEl.classList.add('status-win-highlight');
+            document.getElementById('action-hint').textContent = "Click 'New Game' to play another round.";
+
+            const diceResultEl = document.getElementById('dice-result');
+            diceResultEl.innerHTML = '';
+            diceResultEl.style.backgroundColor = '#1a1a1a';
+            for (let i = 0; i < 15; i++) {
+                const star = document.createElement('div');
+                star.className = 'star';
+                star.style.left = `${Math.random() * 100}%`;
+                star.style.top = `${Math.random() * 80 + 10}%`;
+                star.style.animationDelay = `${Math.random() * 1.0 + 0.5}s`;
+                diceResultEl.appendChild(star);
+            }
+            winMessageTimeout = setTimeout(() => {
+                const succotashedMsg = document.createElement('div');
+                succotashedMsg.style.color = 'gold';
+                succotashedMsg.style.fontWeight = 'bold';
+                succotashedMsg.style.fontSize = '1.2em';
+                succotashedMsg.style.marginTop = '10px';
+                succotashedMsg.textContent = `${loser} got Succotashed!`;
+                diceResultEl.appendChild(succotashedMsg);
+            }, 5000);
+            renderBoard();
+        }
+
+        function movePiece(pieceRefToMove, fromRow, fromCol, toRow, toCol) {
+            const movingPlayer = pieceRefToMove.type === 'tomato' ? pieceRefToMove.side : pieceRefToMove.type;
+            const opponentPlayer = movingPlayer === 'corn' ? 'bean' : 'corn';
+
+            if (board[fromRow][fromCol]) {
+                board[fromRow][fromCol] = board[fromRow][fromCol].filter(p => p.id !== pieceRefToMove.id);
+                if (board[fromRow][fromCol].length === 0) board[fromRow][fromCol] = null;
+            }
+
+            if (!board[toRow][toCol]) board[toRow][toCol] = [];
+            board[toRow][toCol].push(pieceRefToMove);
+            pieceRefToMove.row = toRow;
+            pieceRefToMove.col = toCol;
+
+            updateTomatoTracker();
+
+            if (checkCornerOccupation(movingPlayer) && !hasTomato[movingPlayer]) {
+                spawnTomato(movingPlayer);
+            }
+
+            const movingPlayerWinningPath = checkWinCondition(movingPlayer);
+            if (movingPlayerWinningPath) {
+                triggerWinUI(movingPlayer, movingPlayerWinningPath);
+                return;
+            }
+
+            const opponentWinningPath = checkWinCondition(opponentPlayer);
+            if (opponentWinningPath) {
+                triggerWinUI(opponentPlayer, opponentWinningPath);
+                return;
+            }
+
+            const piecesInCell = board[toRow][toCol] || [];
+            const movingPlayerPiecesInCell = piecesInCell.filter(
+                p => p.type === movingPlayer || (p.type === 'tomato' && p.side === movingPlayer)
+            ).length;
+            const opponentPiecesInCell = piecesInCell.filter(
+                p => p.type === opponentPlayer || (p.type === 'tomato' && p.side === opponentPlayer)
+            ).length;
+
+            const totalPiecesInCell = piecesInCell.length;
+            const isTwoOnOne = (movingPlayerPiecesInCell === 2 && opponentPiecesInCell === 1) ||
+                (movingPlayerPiecesInCell === 1 && opponentPiecesInCell === 2);
+            const hasBothTeams = movingPlayerPiecesInCell > 0 && opponentPiecesInCell > 0;
+            const isValidAttack = (isTwoOnOne || totalPiecesInCell > 2) && hasBothTeams;
+
+            if (isValidAttack) {
+                simulateDiceRoll(() => {
+                    const diceRoll = Math.floor(Math.random() * 6) + 1;
+                    const isMovingPlayerFavorite = movingPlayerPiecesInCell > opponentPiecesInCell;
+                    let battleWinner, battleLoser, pieceToRemoveFromBoard;
+
+                    if ((isMovingPlayerFavorite && diceRoll >= 3) || (!isMovingPlayerFavorite && diceRoll <= 2)) {
+                        battleWinner = movingPlayer;
+                        battleLoser = opponentPlayer;
+                        pieceToRemoveFromBoard = piecesInCell.find(
+                            p => p.type === opponentPlayer || (p.type === 'tomato' && p.side === opponentPlayer)
+                        );
+                    } else {
+                        battleWinner = opponentPlayer;
+                        battleLoser = movingPlayer;
+                        if (pieceRefToMove.type === 'tomato') {
+                            pieceToRemoveFromBoard = pieceRefToMove;
+                        } else {
+                            pieceToRemoveFromBoard = piecesInCell.find(
+                                p => p.type === movingPlayer || (p.type === 'tomato' && p.side === movingPlayer)
+                            );
+                        }
+                    }
+
+                    board[toRow][toCol] = piecesInCell.filter(p => p.id !== pieceToRemoveFromBoard.id);
+                    if (board[toRow][toCol].length === 0) board[toRow][toCol] = null;
+
+                    document.getElementById('dice-result').textContent =
+                        `Dice: ${diceRoll}. ${cap(battleWinner)} wins the battle!`;
+                    awaitingPlacement = { pieceRefToPlace: pieceToRemoveFromBoard, defeatedPlayerType: battleLoser };
+                    currentPlayer = battleWinner;
+                    const homeRowNum = battleLoser === 'corn' ? 1 : boardSize;
+                    setTurnPrompt(
+                        `${cap(battleLoser)} Must Re-Place Piece`,
+                        `Click a highlighted green tile on Row ${homeRowNum} to return your defeated piece.`
+                    );
+                    updateTomatoTracker();
+                    renderBoard();
+                });
+            } else {
+                document.getElementById('dice-result').innerHTML = '';
+                document.getElementById('dice-result').style.backgroundColor = '#fff';
+                if (!awaitingPlacement) {
+                    currentPlayer = opponentPlayer;
+                    setTurnPrompt(
+                        `${cap(currentPlayer)}'s Turn`,
+                        `Drag or click a ${cap(currentPlayer)} piece to move 1 tile N/S/E/W.`
+                    );
+                }
+                renderBoard();
+            }
+        }
+
+        function checkWinCondition(player) {
+            const opponent = player === 'corn' ? 'bean' : 'corn';
+            const startRow = player === 'corn' ? 0 : boardSize - 1;
+            const targetRow = player === 'corn' ? boardSize - 1 : 0;
+
+            const q = [];
+            const visitedCoords = new Set();
+
+            for (let c = 0; c < boardSize; c++) {
+                if (board[startRow][c] &&
+                    board[startRow][c].some(p => p.type === player || (p.type === 'tomato' && p.side === player)) &&
+                    !board[startRow][c].some(p => p.type === opponent || (p.type === 'tomato' && p.side === opponent))) {
+                    q.push([startRow, c, [[startRow, c]]]);
+                    visitedCoords.add(`${startRow},${c}`);
+                }
+            }
+
+            const directions = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+            while (q.length > 0) {
+                const [r, c, currentPath] = q.shift();
+                if (r === targetRow) return currentPath;
+
+                for (const [dr, dc] of directions) {
+                    const nr = r + dr;
+                    const nc = c + dc;
+                    const key = `${nr},${nc}`;
+                    if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize &&
+                        !visitedCoords.has(key) &&
+                        board[nr][nc] &&
+                        board[nr][nc].some(p => p.type === player || (p.type === 'tomato' && p.side === player)) &&
+                        !board[nr][nc].some(p => p.type === opponent || (p.type === 'tomato' && p.side === opponent))) {
+                        visitedCoords.add(key);
+                        q.push([nr, nc, currentPath.concat([[nr, nc]])]);
+                    }
+                }
+            }
+            return null;
+        }
+
+        function drawWinningPath(path) {
+            winCtx.clearRect(0, 0, winCanvas.width, winCanvas.height);
+            winCtx.beginPath();
+            winCtx.strokeStyle = "rgba(220, 20, 60, 0.8)";
+            winCtx.lineWidth = 10;
+            winCtx.lineCap = 'round';
+            winCtx.lineJoin = 'round';
+
+            for (let i = 0; i < path.length; i++) {
+                const [r, c] = path[i];
+                const x = c * (cellVisualSize + gapSize) + cellVisualSize / 2;
+                const y = r * (cellVisualSize + gapSize) + cellVisualSize / 2;
+                if (i === 0) winCtx.moveTo(x, y);
+                else winCtx.lineTo(x, y);
+            }
+            winCtx.stroke();
+        }
+
+        document.getElementById('reset-button').addEventListener('click', () => {
+            location.reload();
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initGame();
+            document.getElementById('choose-player').style.display = 'flex';
+            setTurnPrompt(
+                "Choose who goes first",
+                "This is a 2-player pass-and-play game — pick Corn or Bean to start."
+            );
+        });
+
+        function openModal(type) {
+            document.getElementById(`${type}-modal`).style.display = 'block';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal(type) {
+            document.getElementById(`${type}-modal`).style.display = 'none';
+            document.body.style.overflow = 'auto';
+        }
+
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+                document.body.style.overflow = 'auto';
+            }
+        };
+    </script>
+
+    <!-- Rules Modal -->
+    <div id="rules-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">How to Play Succotash</h2>
+                <button class="close-button" onclick="closeModal('rules')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <h2>Objective</h2>
+                <p>Connect your home row to your opponent's side to win. The connection can be a straight line or include diagonal paths. Example below.</p>
+                <p><img src="images/corn-wins.png" alt="Example of Corn winning by connecting home row to opponent's side"></p>
+                <h2>Basic Rules</h2>
+                <ul>
+                    <li>Players take turns moving one piece at a time.</li>
+                    <li>Movement is limited to one tile forward/back or sideways (NSEW).</li>
+                    <li>Opponents can occupy the same tile as equals ("co-squatting").</li>
+                    <li>An attack occurs when a piece moves onto a co-squatted tile.</li>
+                    <li>The first to connect their home row to the opposite side wins.</li>
+                    <li>You must have full control of each tile to win (no co-squatting in a winning connection).</li>
+                </ul>
+
+                <h2>Battle System</h2>
+                <p>An attack happens when there are 2 pieces against 1 opponent piece:</p>
+                <ul>
+                    <li>A dice roll determines the winner.</li>
+                    <li><b>Roll of 1 or 2:</b> Underdog wins (side with 1 piece in battle).</li>
+                    <li><b>Roll of 3, 4, 5, or 6:</b> Favorite wins (side with 2 pieces in battle).</li>
+                    <li>Loser returns the piece to their home row.</li>
+                    <li>Winner makes the next move.</li>
+                </ul>
+
+                <h2>Tomatoes</h2>
+                <p>Each player can earn one bonus Tomato piece:</p>
+                <ul>
+                    <li>Earn a Tomato by moving into <b>both corner tiles of your opponent's home row.</b></li>
+                    <li>A Tomato spawns in the center square and acts as a 6th piece from then on.</li>
+                    <li>If the center already has one piece, the Tomato joins it.</li>
+                    <li>If the center already has two pieces co-squatting, the Tomato initiates a battle.</li>
+                    <li>The Corn Tomato is red (red corn), the Bean Tomato is green (green bean).</li>
+                </ul>
+
+                <h2>Randomization in real life</h2>
+                <p>If you're playing on paper with physical game pieces, using a die is best for randomizing an attack. If no die is available, here are a couple of options:</p>
+                <ul>
+                    <li><b>Draw straws.</b> Cut three straws, but make one slightly shorter. Jumble them, one person holds the straws in your hand, the other draws one out. The short straw represents a dice roll of 1 or 2 and the Underdog wins (player with only 1 piece in battle). The two long straws represent a dice roll of 3 through 6 and the Favorite wins (player with 2 pieces in battle). This technique gives the same probability as rolling dice.</li>
+                    <li><b>Flip a coin.</b> If a coin is handy, this technique is good. For the Underdog to win, he or she (a) must win the first flip (if the Underdog <i>loses</i> the first flip, the battle is lost immediately), AND then (b) the Underdog must win EITHER a second OR third flip. This technique gives the Underdog a slightly better chance at winning as compared to a dice roll, about 4.2% better, but is still close.</li>
+                </ul>
+
+                <div style="text-align: center; margin-top: 30px;">
+                    <button class="nav-button" onclick="closeModal('rules')">Play Succotash</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- About Modal -->
+    <div id="about-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title">About Succotash</h2>
+                <button class="close-button" onclick="closeModal('about')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Succotash is a simple yet strategic connection game for two people to play. It combines elements of classic board games with a unique battle system. The game was inspired by the simple beauty of everyday items and the desire to create something both accessible and engaging.</p>
+
+                <p>Using corn and beans as game pieces, Succotash brings together the familiar and the novel, creating a game that's easy to learn but challenging to master. The name "Succotash" reflects this combination of elements, just like the traditional dish that combines corn, beans, and vegetables.</p>
+
+                <p>New to the game? <a href="#" class="about-link" onclick="closeModal('about'); openModal('rules'); return false;">Learn how to play</a>.</p>
+
+                <p>For a more detailed story about how Succotash came to be, including its origins and development, visit the <a href="about.html" class="about-link">full About page</a>.</p>
+            </div>
+        </div>
+    </div>
+
+<script type="text/javascript">
+    var sc_project=13139847;
+    var sc_invisible=1;
+    var sc_security="467bf735";
+</script>
+<script type="text/javascript"
+src="https://www.statcounter.com/counter/counter.js"
+async></script>
+<noscript><div class="statcounter"><a title="Web Analytics
+Made Easy - Statcounter" href="https://statcounter.com/"
+target="_blank"><img class="statcounter"
+src="https://c.statcounter.com/13139847/0/467bf735/1/"
+alt="Web Analytics Made Easy - Statcounter"
+referrerPolicy="no-referrer-when-downgrade"></a></div></noscript>
+</body>
+</html>
+<!-- Succotash Game Version 0.3.0 - Phase 2 drag-and-drop & previews release -->
